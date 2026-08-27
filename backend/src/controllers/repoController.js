@@ -46,6 +46,12 @@ async function runIndexing(repoId, owner, repo) {
       chunkCount += docs.length;
     }
 
+    if (chunkCount === 0) {
+      throw new Error(
+        `No files could be indexed out of ${files.length} candidates - the repo may be private, empty, or its default files may not be fetchable`
+      );
+    }
+
     await Repo.findByIdAndUpdate(repoId, {
       status: 'ready',
       fileCount: files.length,

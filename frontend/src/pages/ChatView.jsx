@@ -1,6 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams } from 'react-router-dom';
 import api from '../services/api';
+import Navbar from '../components/Navbar';
+import { SendIcon, FileIcon, SparkleIcon } from '../components/icons';
+
+const SUGGESTIONS = [
+  'Where is authentication handled?',
+  'What does the main entry point do?',
+  'Summarize this repo’s structure',
+];
 
 export default function ChatView() {
   const { repoId } = useParams();
@@ -9,6 +17,7 @@ export default function ChatView() {
   const [messages, setMessages] = useState([]);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
+  const scrollRef = useRef(null);
 
   const loadRepo = useCallback(async () => {
     const { data } = await api.get(`/repos/${repoId}`);
@@ -19,11 +28,12 @@ export default function ChatView() {
     loadRepo();
   }, [loadRepo]);
 
-  const handleAsk = async (e) => {
-    e.preventDefault();
-    if (!question.trim()) return;
+  useEffect(() => {
+    scrollRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, asking]);
 
-    const q = question;
+  const ask = async (q) => {
+    if (!q.trim()) return;
     setQuestion('');
     setError('');
     setMessages((prev) => [...prev, { role: 'user', text: q }]);
@@ -39,41 +49,83 @@ export default function ChatView() {
     }
   };
 
-  return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <Link to="/dashboard">&larr; Dashboard</Link>
-          <h1>{repo ? `${repo.githubOwner}/${repo.githubRepo}` : 'Loading...'}</h1>
-        </div>
-      </header>
+  const handleAsk = (e) => {
+    e.preventDefault();
+    ask(question);
+  };
 
-      <div className="chat-window">
-        {messages.length === 0 && (
-          <p className="muted">Ask something like "where is authentication handled?"</p>
-        )}
-        {messages.map((m, i) => (
-          <div key={i} className={`chat-bubble chat-${m.role}`}>
-            <p>{m.text}</p>
-            {m.sources?.length > 0 && (
-              <div className="sources">
-                <strong>Sources:</strong>
-                <ul>
-                  {m.sources.map((s, j) => (
-                    <li key={j}>
-                      <code>{s.filePath}</code> (lines {s.startLine}-{s.endLine})
-                    </li>
-                  ))}
-                </ul>
+  return (
+    <div className="app-scroll">
+      <Navbar
+        title={repo ? `${repo.githubOwner}/${repo.githubRepo}` : 'Loading...'}
+        subtitle={repo?.status}
+        backTo="/dashboard"
+      />
+
+      <div className="page chat-page">
+        {messages.length === 0 ? (
+          <div className="chat-empty">
+            <SparkleIcon size={32} />
+            <div>
+              <strong>Ask anything about this codebase</strong>
+              <p className="muted" style={{ marginTop: 4 }}>
+                Answers are grounded in the actual source, with file citations.
+              </p>
+            </div>
+            <div className="suggestion-chips">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  className="suggestion-chip"
+                  onClick={() => ask(s)}
+                  disabled={asking || repo?.status !== 'ready'}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="chat-window">
+            {messages.map((m, i) => (
+              <div key={i} className={`chat-bubble-row ${m.role}`}>
+                <div className={`chat-bubble ${m.role} ${m.role === 'assistant' ? 'glass' : ''}`}>
+                  <p>{m.text}</p>
+                  {m.sources?.length > 0 && (
+                    <div className="sources">
+                      {m.sources.map((s, j) => (
+                        <span key={j} className="source-chip">
+                          <FileIcon size={11} />
+                          <code>{s.filePath}</code>
+                          <span>
+                            L{s.startLine}-{s.endLine}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+            {asking && (
+              <div className="chat-bubble-row assistant">
+                <div className="chat-bubble assistant glass">
+                  <div className="typing-dots">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                </div>
               </div>
             )}
+            <div ref={scrollRef} />
           </div>
-        ))}
+        )}
+
+        {error && <p className="error">{error}</p>}
       </div>
 
-      {error && <p className="error">{error}</p>}
-
-      <form className="chat-form" onSubmit={handleAsk}>
+      <form className="chat-form glass" onSubmit={handleAsk}>
         <input
           type="text"
           placeholder="Ask a question about this codebase..."
@@ -81,8 +133,12 @@ export default function ChatView() {
           onChange={(e) => setQuestion(e.target.value)}
           disabled={asking || repo?.status !== 'ready'}
         />
-        <button type="submit" disabled={asking || repo?.status !== 'ready'}>
-          {asking ? 'Thinking...' : 'Ask'}
+        <button
+          className="btn btn-primary send-button"
+          type="submit"
+          disabled={asking || repo?.status !== 'ready'}
+        >
+          <SendIcon size={17} />
         </button>
       </form>
     </div>

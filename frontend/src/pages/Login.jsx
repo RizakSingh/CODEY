@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { LogoMark } from '../components/icons';
 
 export default function Login() {
   const { login } = useAuth();
@@ -26,26 +27,33 @@ export default function Login() {
 
   return (
     <div className="auth-page">
-      <form className="auth-form" onSubmit={handleSubmit}>
-        <h1>Log in</h1>
+      <form className="auth-card glass" onSubmit={handleSubmit}>
+        <div className="auth-brand">
+          <span className="navbar-logo">
+            <LogoMark size={22} />
+          </span>
+          <h1>Codebase Chat</h1>
+        </div>
+
         {error && <p className="error">{error}</p>}
-        <label>
-          Email
+
+        <div className="field">
+          <label>Email</label>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label>
-          Password
+        </div>
+        <div className="field">
+          <label>Password</label>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
-        </label>
-        <button type="submit" disabled={loading}>
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={loading}>
           {loading ? 'Logging in...' : 'Log in'}
         </button>
-        <p>
+        <p className="auth-footer">
           No account? <Link to="/signup">Sign up</Link>
         </p>
       </form>
