@@ -4,6 +4,7 @@ import authRoutes from './routes/authRoutes.js';
 import repoRoutes from './routes/repoRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { isDBHealthy } from './config/db.js';
 
 export function createApp() {
   const app = express();
@@ -11,7 +12,12 @@ export function createApp() {
   app.use(cors({ origin: process.env.CLIENT_URL || '*' }));
   app.use(express.json({ limit: '1mb' }));
 
-  app.get('/health', (req, res) => res.json({ ok: true }));
+  // Checks the database too, so uptime monitors see a real outage, and the
+  // regular ping counts as activity for free-tier databases that pause when idle.
+  app.get('/health', async (req, res) => {
+    const db = await isDBHealthy();
+    res.status(db ? 200 : 503).json({ ok: db, db: db ? 'up' : 'down' });
+  });
 
   app.use('/api/auth', authRoutes);
   app.use('/api/repos', repoRoutes);
