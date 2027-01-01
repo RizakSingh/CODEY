@@ -13,8 +13,13 @@ export function chunkContent(content, { windowSize = DEFAULT_WINDOW_SIZE, overla
     throw new Error('overlap must be smaller than windowSize');
   }
 
-  const lines = content.split('\n');
-  if (lines.length === 0 || (lines.length === 1 && lines[0] === '')) {
+  // Normalise Windows line endings, and ignore the final newline most files
+  // end with, so line numbers in citations match what an editor shows.
+  const lines = content.replace(/\r\n?/g, '\n').split('\n');
+  if (lines.length > 1 && lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  if (lines.length === 1 && lines[0] === '') {
     return [];
   }
 

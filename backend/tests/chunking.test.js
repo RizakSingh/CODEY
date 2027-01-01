@@ -41,6 +41,20 @@ describe('chunkContent', () => {
     expect(last.endLine).toBe(80);
   });
 
+  it('does not count the final newline as an extra line', () => {
+    const chunks = chunkContent('a\nb\n');
+    expect(chunks).toEqual([{ startLine: 1, endLine: 2, content: 'a\nb' }]);
+  });
+
+  it('normalises Windows line endings', () => {
+    const chunks = chunkContent('a\r\nb\r\nc');
+    expect(chunks).toEqual([{ startLine: 1, endLine: 3, content: 'a\nb\nc' }]);
+  });
+
+  it('returns an empty array for a file that is only a newline', () => {
+    expect(chunkContent('\n')).toEqual([]);
+  });
+
   it('throws if overlap is not smaller than windowSize', () => {
     expect(() => chunkContent(linesOf(10), { windowSize: 10, overlap: 10 })).toThrow();
   });
