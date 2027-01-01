@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback } from 'react';
 import api from '../services/api';
+import { waitForServer } from '../services/server';
 
 const AuthContext = createContext(null);
 
@@ -16,11 +17,13 @@ export function AuthProvider({ children }) {
   };
 
   const signup = useCallback(async (name, email, password) => {
+    await waitForServer();
     const { data } = await api.post('/auth/signup', { name, email, password });
     persist(data.token, data.user);
   }, []);
 
   const login = useCallback(async (email, password) => {
+    await waitForServer();
     const { data } = await api.post('/auth/login', { email, password });
     persist(data.token, data.user);
   }, []);

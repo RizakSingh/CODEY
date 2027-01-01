@@ -1,36 +1,66 @@
 /**
- * Wraps @xenova/transformers to run all-MiniLM-L6-v2 locally, on CPU, inside
- * this Node process. No API key, no per-call cost, no rate limit - this is
- * the design choice that keeps the whole RAG pipeline free at any volume.
+ * Local, free embeddings: all-MiniLM-L6-v2 on CPU, in a worker thread (see
+ * embeddingWorker.js). No API key, no per-call cost, no rate limit.
  *
- * The model (~90MB) is downloaded once from the Hugging Face hub on first
- * use and cached on disk; every call after that is a local inference.
+ * Texts are embedded one at a time. Questions jump ahead of background
+ * indexing, so a chat never waits for more than the chunk in progress.
  */
-import { pipeline } from '@xenova/transformers';
+import { Worker } from 'node:worker_threads';
 
-let extractorPromise = null;
+const urgent = [];
+const background = [];
+let worker = null;
+let current = null;
+let nextId = 1;
 
-function getExtractor() {
-  if (!extractorPromise) {
-    extractorPromise = pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
+function startWorker() {
+  worker = new Worker(new URL('./embeddingWorker.js', import.meta.url));
+  worker.on('message', ({ id, vector, error }) => {
+    if (!current || current.id !== id) return;
+    const job = current;
+    current = null;
+    if (error) job.reject(new Error(error));
+    else job.resolve(vector);
+    runNext();
+  });
+  const onGone = (err) => {
+    // A crashed worker fails only the text it was on; the rest get a new one.
+    worker = null;
+    const job = current;
+    current = null;
+    job?.reject(err instanceof Error ? err : new Error('Embedding worker stopped'));
+    runNext();
+  };
+  worker.once('error', onGone);
+  worker.once('exit', (code) => {
+    if (worker && code !== 0) onGone();
+  });
+}
+
+function runNext() {
+  if (current) return;
+  current = urgent.shift() ?? background.shift() ?? null;
+  if (!current) {
+    worker?.unref(); // idle: don't keep scripts and tests alive
+    return;
   }
-  return extractorPromise;
+  if (!worker) startWorker();
+  worker.ref();
+  worker.postMessage({ id: current.id, text: current.text });
 }
 
-export async function embedText(text) {
-  const extractor = await getExtractor();
-  const output = await extractor(text, { pooling: 'mean', normalize: true });
-  return Array.from(output.data);
+function enqueue(queue, text) {
+  return new Promise((resolve, reject) => {
+    queue.push({ id: nextId++, text, resolve, reject });
+    runNext();
+  });
 }
 
-export async function embedBatch(texts) {
-  const extractor = await getExtractor();
-  const results = [];
-  // Sequential on purpose: this runs on CPU, so concurrent calls would just
-  // contend for the same core rather than speeding anything up.
-  for (const text of texts) {
-    const output = await extractor(text, { pooling: 'mean', normalize: true });
-    results.push(Array.from(output.data));
-  }
-  return results;
-}
+/** Loads the model ahead of the first question. */
+export const warmUp = () => enqueue(urgent, null);
+
+/** Embeds a user's question, ahead of any background work. */
+export const embedText = (text) => enqueue(urgent, text);
+
+/** Embeds chunks in the background. */
+export const embedBatch = (texts) => Promise.all(texts.map((text) => enqueue(background, text)));

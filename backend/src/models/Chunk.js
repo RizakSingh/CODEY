@@ -9,7 +9,11 @@ const chunkSchema = new mongoose.Schema(
     content: { type: String, required: true },
     // Local MiniLM embedding, 384 dimensions. Stored as a plain array and
     // compared with brute-force cosine similarity - see vectorSearchService.
-    embedding: { type: [Number], required: true },
+    // Missing until the background embedding stage gets to this chunk.
+    embedding: { type: [Number], default: undefined },
+    // sha256 of content: lets identical text reuse a vector instead of
+    // computing it again, e.g. when two accounts index the same repo.
+    contentHash: { type: String },
   },
   { timestamps: true }
 );
@@ -17,5 +21,6 @@ const chunkSchema = new mongoose.Schema(
 // Every query for retrieval fetches "all chunks for this repo" - see
 // vectorSearchService's brute-force design rationale in the README.
 chunkSchema.index({ repoId: 1 });
+chunkSchema.index({ contentHash: 1 }, { sparse: true });
 
 export const Chunk = mongoose.model('Chunk', chunkSchema);

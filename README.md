@@ -97,9 +97,18 @@ cd backend
 npm test
 ```
 
-`chunking.test.js` and `vectorSearch.test.js` are pure-function tests with
-no MongoDB, GitHub, or Groq dependency - they run instantly and need no
-credentials.
+The tests are pure-function tests with no MongoDB, GitHub, or Groq
+dependency - they run instantly and need no credentials.
+
+### Demo repo (optional locally)
+
+```bash
+cd backend
+npm run build:demo   # downloads the model once, then indexes this repo
+```
+
+The Docker build does this by itself. Without it the app works the same, just
+without the "Demo" repo on the dashboard.
 
 ## Why this design (for interview discussion)
 
@@ -124,13 +133,34 @@ credentials.
   migration. This is called out here as a deliberate, scale-aware choice
   rather than a limitation the developer wasn't aware of.
 
-- **Async indexing with a polled status field**: indexing a repo (fetch +
-  chunk + embed up to ~200 files) can take from a few seconds to a couple
-  of minutes. `POST /api/repos` returns immediately with `status: pending`
-  and the work continues in the background; the frontend polls
-  `GET /api/repos/:id` to show `pending → indexing → ready/failed`. This
-  keeps the request/response cycle fast and gives the user visible
-  progress instead of a request that blocks for two minutes.
+- **Two-stage indexing, so chat opens in seconds**: embedding is the slow
+  part on a small CPU, and nobody should have to wait for it. `POST
+  /api/repos` returns immediately, then a background job (1) fetches and
+  chunks every file and marks the repo `ready`, and (2) embeds the chunks.
+  Until stage 2 is done, questions are answered with BM25 keyword ranking,
+  merged by reciprocal rank with the chunks that already have a vector.
+  After that it is cosine similarity only. The frontend polls and shows
+  files read and chunks embedded.
+
+- **Jobs survive restarts**: progress lives in MongoDB. A free server sleeps
+  and redeploys, so a sweep looks for repos whose job has gone quiet and
+  continues them: chunks that already have a vector are not embedded again.
+
+- **Embedding in a worker thread, on one core**: inference in
+  `onnxruntime-node` is synchronous, so on the main thread it would freeze
+  logins and chat while a repo is being indexed. It also starts one
+  busy-waiting thread per visible core by default, which wastes most of a
+  0.1-CPU container's quota. Pinning it to one thread made embedding about
+  three times faster under that limit. Questions jump ahead of indexing work
+  in the worker's queue.
+
+- **Vectors are reused by content hash**: the same text is never embedded
+  twice, whether it is a second account adding the same repo or a retry.
+
+- **A demo repo built into the image**: `npm run build:demo` runs in the
+  Docker build. It packs the embedding model and an index of this repo, so a
+  new account can chat right after sign-up and a cold server downloads
+  nothing.
 
 - **Line-window chunking, not fixed-character chunking**: chunks are built
   from a sliding window of lines (40 lines, 5-line overlap) rather than a
