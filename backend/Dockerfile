@@ -7,9 +7,13 @@ RUN npm install --omit=dev --no-audit --no-fund
 
 COPY . .
 
-# @xenova/transformers downloads the MiniLM model (~90MB) from the Hugging
-# Face hub on first use and caches it under /app/.cache - no build-time
-# download needed, first embedding call is just a bit slower.
+# Pack the embedding model (~23MB) and a ready-made index of the demo repo into
+# the image, so a fresh server neither downloads the model nor indexes anything
+# before it can answer. Render passes RENDER_GIT_COMMIT as a build argument.
+ENV MODEL_CACHE_DIR=/app/model-cache
+ARG RENDER_GIT_COMMIT=main
+RUN DEMO_REF=$RENDER_GIT_COMMIT node scripts/build-demo-index.js
+
 ENV PORT=5000
 EXPOSE 5000
 

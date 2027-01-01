@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { LogoMark } from '../components/icons';
+import { errorMessage } from '../services/api';
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -20,7 +21,7 @@ export default function Signup() {
       await signup(name, email, password);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Signup failed');
+      setError(errorMessage(err, 'Signup failed'));
     } finally {
       setLoading(false);
     }

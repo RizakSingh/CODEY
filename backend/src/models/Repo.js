@@ -13,6 +13,10 @@ const repoSchema = new mongoose.Schema(
     },
     fileCount: { type: Number, default: 0 },
     chunkCount: { type: Number, default: 0 },
+    // Progress. Repos indexed before these existed don't have them.
+    filesDone: { type: Number },
+    filesTotal: { type: Number },
+    embeddedCount: { type: Number },
     error: { type: String, default: null },
   },
   { timestamps: true }

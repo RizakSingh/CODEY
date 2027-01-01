@@ -5,6 +5,7 @@ import repoRoutes from './routes/repoRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { isDBHealthy } from './config/db.js';
+import { getDemo } from './services/demoService.js';
 
 export function createApp() {
   const app = express();
@@ -16,7 +17,12 @@ export function createApp() {
   // regular ping counts as activity for free-tier databases that pause when idle.
   app.get('/health', async (req, res) => {
     const db = await isDBHealthy();
-    res.status(db ? 200 : 503).json({ ok: db, db: db ? 'up' : 'down' });
+    res.status(db ? 200 : 503).json({
+      ok: db,
+      db: db ? 'up' : 'down',
+      demo: getDemo() ? 'ready' : 'missing',
+      commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7),
+    });
   });
 
   app.use('/api/auth', authRoutes);

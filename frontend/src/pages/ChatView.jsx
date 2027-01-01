@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import api from '../services/api';
+import api, { errorMessage } from '../services/api';
+import { waitForServer } from '../services/server';
 import Navbar from '../components/Navbar';
 import { SendIcon, FileIcon, SparkleIcon } from '../components/icons';
+
+const POLL_INTERVAL_MS = 3000;
 
 const SUGGESTIONS = [
   'Where is authentication handled?',
@@ -20,13 +23,31 @@ export default function ChatView() {
   const scrollRef = useRef(null);
 
   const loadRepo = useCallback(async () => {
-    const { data } = await api.get(`/repos/${repoId}`);
-    setRepo(data.repo);
+    try {
+      await waitForServer();
+      const { data } = await api.get(`/repos/${repoId}`);
+      setRepo(data.repo);
+    } catch (err) {
+      setError(errorMessage(err, 'Could not load this repo'));
+    }
   }, [repoId]);
 
   useEffect(() => {
     loadRepo();
   }, [loadRepo]);
+
+  // Until the repo is ready, and while its search index is still being built.
+  const inProgress =
+    repo &&
+    (repo.status === 'pending' ||
+      repo.status === 'indexing' ||
+      (repo.status === 'ready' && repo.embeddedCount < repo.chunkCount));
+
+  useEffect(() => {
+    if (!inProgress) return;
+    const timer = setInterval(loadRepo, POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [inProgress, loadRepo]);
 
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -40,10 +61,11 @@ export default function ChatView() {
     setAsking(true);
 
     try {
+      await waitForServer();
       const { data } = await api.post(`/chat/${repoId}`, { question: q });
       setMessages((prev) => [...prev, { role: 'assistant', text: data.answer, sources: data.sources }]);
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to get an answer');
+      setError(errorMessage(err, 'Failed to get an answer'));
     } finally {
       setAsking(false);
     }
@@ -122,6 +144,12 @@ export default function ChatView() {
           </div>
         )}
 
+        {inProgress && repo.status === 'ready' && (
+          <p className="muted">
+            Ready to chat. Answers get more precise as the search index fills up ({repo.embeddedCount} of{' '}
+            {repo.chunkCount}).
+          </p>
+        )}
         {error && <p className="error">{error}</p>}
       </div>
 

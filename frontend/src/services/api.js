@@ -12,4 +12,21 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// A session that expired or is no longer valid would otherwise leave the
+// dashboard empty with no explanation.
+api.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401 && localStorage.getItem('token')) {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    window.location.assign('/login');
+  }
+  return Promise.reject(error);
+});
+
+/** A message worth showing: the API's own, or that it couldn't be reached. */
+export function errorMessage(err, fallback) {
+  if (err.response) return err.response.data?.error || fallback;
+  return err.isAxiosError ? 'Could not reach the server. Please try again.' : err.message || fallback;
+}
+
 export default api;
