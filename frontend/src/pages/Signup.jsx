@@ -63,6 +63,7 @@ export default function Signup() {
         <p className="auth-footer">
           Already have an account? <Link to="/login">Log in</Link>
         </p>
+        <p className="auth-footer">New accounts start with a demo repo you can chat with right away.</p>
       </form>
     </div>
   );
